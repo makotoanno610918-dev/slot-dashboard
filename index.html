@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>スロット設定分析ダッシュボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+:root {
+  --bg: #0a0c10;
+  --bg2: #111318;
+  --bg3: #1a1d24;
+  --border: rgba(255,255,255,0.06);
+  --border2: rgba(255,255,255,0.12);
+  --text: #e8eaf0;
+  --text2: #7a7f8e;
+  --text3: #4a4f5e;
+  --green: #00e5a0;
+  --green-dim: rgba(0,229,160,0.12);
+  --amber: #f5a623;
+  --amber-dim: rgba(245,166,35,0.12);
+  --red: #ff5252;
+  --red-dim: rgba(255,82,82,0.12);
+  --blue: #4d9fff;
+  --blue-dim: rgba(77,159,255,0.1);
+  --mono: 'JetBrains Mono', monospace;
+  --sans: 'Noto Sans JP', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--green), transparent);
+  z-index: 100;
+}
+
+.container { max-width: 1200px; margin: 0 auto; padding: 0 24px 48px; }
+
+/* Header */
+header {
+  padding: 28px 24px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo-icon {
+  width: 36px; height: 36px;
+  border: 1px solid var(--green);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.logo-text h1 {
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text);
+}
+
+.logo-text p {
+  font-size: 11px;
+  color: var(--text2);
+  margin-top: 1px;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.badge-demo {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 4px 10px;
+  border: 1px solid var(--amber);
+  border-radius: 4px;
+  color: var(--amber);
+  letter-spacing: 0.08em;
+}
+
+.last-updated {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text3);
+}
+
+/* Metrics */
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.metric {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 18px 20px;
+  position: relative;
+  overflow: hidden;
+}
+
+.metric::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+}
+
+.metric.green::before { background: var(--green); }
+.metric.amber::before { background: var(--amber); }
+.metric.blue::before { background: var(--blue); }
+.metric.red::before { background: var(--red); }
+
+.metric-label {
+  font-size: 11px;
+  color: var(--text2);
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+.metric-value {
+  font-family: var(--mono);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.metric.green .metric-value { color: var(--green); }
+.metric.amber .metric-value { color: var(--amber); }
+.metric.blue .metric-value { color: var(--blue); }
+.metric.red .metric-value { color: var(--red); }
+
+.metric-sub {
+  font-size: 11px;
+  color: var(--text3);
+}
+
+/* Grid layout */
+.grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px;
+}
+
+.card.full { grid-column: 1 / -1; }
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.card-title {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text2);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* Filter tabs */
+.filter-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.ftab {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 4px 10px;
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text2);
+  cursor: pointer;
+  transition: all 0.15s;
+  letter-spacing: 0.04em;
+}
+
+.ftab:hover { border-color: var(--green); color: var(--green); }
+.ftab.active { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+
+/* Table */
+.table-wrap { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text3);
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+td {
+  padding: 10px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--bg3); }
+
+.id-cell {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* Setting pills */
+.pill {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+}
+
+.pill-6 { background: rgba(0,229,160,0.15); color: #00e5a0; border: 1px solid rgba(0,229,160,0.3); }
+.pill-5 { background: rgba(0,229,160,0.08); color: #00c87a; border: 1px solid rgba(0,229,160,0.2); }
+.pill-4 { background: rgba(245,166,35,0.12); color: #f5a623; border: 1px solid rgba(245,166,35,0.25); }
+.pill-3 { background: rgba(122,127,142,0.12); color: #7a7f8e; border: 1px solid rgba(122,127,142,0.25); }
+.pill-2 { background: rgba(255,82,82,0.08); color: #ff7070; border: 1px solid rgba(255,82,82,0.2); }
+.pill-1 { background: rgba(255,82,82,0.15); color: #ff5252; border: 1px solid rgba(255,82,82,0.3); }
+
+/* Probability bar */
+.bar-wrap { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+.bar-bg { flex: 1; height: 4px; background: var(--bg3); border-radius: 99px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 99px; transition: width 0.4s; }
+.prob-val { font-family: var(--mono); font-size: 11px; font-weight: 500; min-width: 32px; text-align: right; }
+
+/* Prediction badge */
+.pred-high { color: var(--green); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.pred-mid  { color: var(--amber); font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.pred-low  { color: var(--red);   font-family: var(--mono); font-size: 11px; font-weight: 700; }
+
+/* Heatmap */
+.heatmap-days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.day-lbl {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text3);
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+.heat-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.heat-cell {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: default;
+  transition: transform 0.15s;
+}
+
+.heat-cell:hover { transform: scale(1.1); }
+
+.machine-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+}
+
+.machine-row:last-child { border-bottom: none; }
+
+/* Chart containers */
+.chart-wrap { position: relative; width: 100%; }
+
+/* Trend legend */
+.trend-legend {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.tl-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text2);
+}
+
+.tl-dot {
+  width: 20px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* Responsive */
+@media (max-width: 768px) {
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .grid-2 { grid-template-columns: 1fr; }
+  .card.full { grid-column: 1; }
+  header { flex-direction: column; gap: 12px; align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">S</div>
+    <div class="logo-text">
+      <h1>SLOT ANALYSIS DASHBOARD</h1>
+      <p>ヒノマル 下井草店 ／ 設定推論システム</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <span class="badge-demo">DEMO</span>
+    <span class="last-updated" id="lastUpdated"></span>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="metrics">
+    <div class="metric green">
+      <div class="metric-label">分析台数</div>
+      <div class="metric-value">24</div>
+      <div class="metric-sub">スロットコーナー全体</div>
+    </div>
+    <div class="metric green">
+      <div class="metric-label">高設定率（推定）</div>
+      <div class="metric-value">29%</div>
+      <div class="metric-sub">設定5・6 推定台数</div>
+    </div>
+    <div class="metric amber">
+      <div class="metric-label">ホット曜日</div>
+      <div class="metric-value">土・日</div>
+      <div class="metric-sub">高設定投入傾向あり</div>
+    </div>
+    <div class="metric blue">
+      <div class="metric-label">最注目台</div>
+      <div class="metric-value">7番</div>
+      <div class="metric-sub">設定6確率 68%</div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:12px;">
+    <div class="card full">
+      <div class="card-header">
+        <span class="card-title">台番別 設定推定レポート</span>
+        <div class="filter-tabs">
+          <button class="ftab active" onclick="filterTable('all',this)">全台</button>
+          <button class="ftab" onclick="filterTable('hot',this)">高設定疑い</button>
+          <button class="ftab" onclick="filterTable('low',this)">低設定疑い</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>台番</th>
+              <th>機種</th>
+              <th>推定設定</th>
+              <th>設定6確率</th>
+              <th>直近G数</th>
+              <th>差枚</th>
+              <th>曜日傾向</th>
+              <th>翌日予測</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:12px;">
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">設定分布（推定）</span>
+      </div>
+      <div class="chart-wrap" style="height:200px;">
+        <canvas id="distChart" role="img" aria-label="設定1から6の推定台数分布"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">曜日別 高設定投入ヒートマップ</span>
+      </div>
+      <div class="heatmap-days">
+        <div class="day-lbl">月</div><div class="day-lbl">火</div><div class="day-lbl">水</div>
+        <div class="day-lbl">木</div><div class="day-lbl">金</div><div class="day-lbl">土</div>
+        <div class="day-lbl">日</div>
+      </div>
+      <div id="heatmap" class="heat-grid"></div>
+      <div id="machineList"></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card full">
+      <div class="card-header">
+        <span class="card-title">注目台 設定推定値 推移（直近30日）</span>
+      </div>
+      <div class="chart-wrap" style="height:220px;">
+        <canvas id="trendChart" role="img" aria-label="注目台の設定推定値の推移"></canvas>
+      </div>
+      <div class="trend-legend" id="trendLegend"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+document.getElementById('lastUpdated').textContent = new Date().toLocaleDateString('ja-JP', {year:'numeric',month:'2-digit',day:'2-digit'}) + ' 更新';
+
+const machines = ['バジリスク絆2','北斗の拳','ジャグラーA','Re:ゼロ','沖ドキ!','ハナハナ','ジャグラーB'];
+
+const rows = [
+  {id:1,  m:0, est:3, p6:12, g:7823,  diff:-2100, hot:'水',   pred:'mid'},
+  {id:2,  m:1, est:5, p6:51, g:9201,  diff:5800,  hot:'土・日', pred:'high'},
+  {id:3,  m:2, est:6, p6:68, g:11200, diff:9200,  hot:'土・日', pred:'high'},
+  {id:4,  m:3, est:2, p6:8,  g:5400,  diff:-4200, hot:'－',   pred:'low'},
+  {id:5,  m:4, est:4, p6:34, g:8100,  diff:1900,  hot:'金',   pred:'mid'},
+  {id:6,  m:5, est:6, p6:72, g:12300, diff:11200, hot:'土・日', pred:'high'},
+  {id:7,  m:0, est:1, p6:5,  g:4200,  diff:-6300, hot:'－',   pred:'low'},
+  {id:8,  m:1, est:5, p6:55, g:9800,  diff:6400,  hot:'土',   pred:'high'},
+  {id:9,  m:2, est:3, p6:18, g:6700,  diff:-800,  hot:'水',   pred:'mid'},
+  {id:10, m:3, est:4, p6:38, g:8900,  diff:2700,  hot:'土・日', pred:'mid'},
+  {id:11, m:4, est:2, p6:9,  g:3800,  diff:-3900, hot:'－',   pred:'low'},
+  {id:12, m:5, est:6, p6:65, g:10500, diff:8700,  hot:'日',   pred:'high'},
+  {id:13, m:6, est:3, p6:15, g:5900,  diff:-1200, hot:'木',   pred:'mid'},
+  {id:14, m:0, est:5, p6:48, g:9100,  diff:4900,  hot:'土',   pred:'high'},
+  {id:15, m:1, est:1, p6:6,  g:4500,  diff:-5800, hot:'－',   pred:'low'},
+  {id:16, m:2, est:4, p6:32, g:7600,  diff:1500,  hot:'金・土', pred:'mid'},
+  {id:17, m:3, est:6, p6:71, g:11800, diff:10100, hot:'土・日', pred:'high'},
+  {id:18, m:4, est:3, p6:20, g:6200,  diff:-600,  hot:'水',   pred:'mid'},
+  {id:19, m:5, est:2, p6:10, g:4100,  diff:-4500, hot:'－',   pred:'low'},
+  {id:20, m:6, est:5, p6:52, g:9400,  diff:5200,  hot:'土・日', pred:'high'},
+  {id:21, m:0, est:4, p6:29, g:7200,  diff:800,   hot:'金',   pred:'mid'},
+  {id:22, m:1, est:1, p6:7,  g:3200,  diff:-7100, hot:'－',   pred:'low'},
+  {id:23, m:2, est:3, p6:17, g:5800,  diff:-1100, hot:'木',   pred:'mid'},
+  {id:24, m:3, est:6, p6:66, g:10900, diff:9800,  hot:'土・日', pred:'high'},
+];
+
+const predLabel = {high:'▲ 高設定疑い', mid:'━ 中間', low:'▼ 低設定疑い'};
+const predClass = {high:'pred-high', mid:'pred-mid', low:'pred-low'};
+
+function buildRows(filter) {
+  const filtered = filter === 'all' ? rows : rows.filter(r => r.pred === filter);
+  return filtered.map(r => {
+    const sign = r.diff >= 0 ? '+' : '';
+    const diffColor = r.diff >= 0 ? '#00e5a0' : '#ff5252';
+    const barColor = r.p6 >= 50 ? '#00e5a0' : r.p6 >= 30 ? '#f5a623' : '#ff5252';
+    return `<tr>
+      <td><span class="id-cell">${r.id}番</span></td>
+      <td style="color:var(--text2);font-size:12px;">${machines[r.m]}</td>
+      <td><span class="pill pill-${r.est}">設定${r.est}</span></td>
+      <td>
+        <div class="bar-wrap">
+          <div class="bar-bg"><div class="bar-fill" style="width:${r.p6}%;background:${barColor};"></div></div>
+          <span class="prob-val" style="color:${barColor}">${r.p6}%</span>
+        </div>
+      </td>
+      <td style="font-family:var(--mono);font-size:12px;">${r.g.toLocaleString()}G</td>
+      <td style="font-family:var(--mono);font-size:12px;font-weight:700;color:${diffColor};">${sign}${r.diff.toLocaleString()}</td>
+      <td style="font-size:12px;color:var(--text2);">${r.hot}</td>
+      <td><span class="${predClass[r.pred]}">${predLabel[r.pred]}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+document.getElementById('tableBody').innerHTML = buildRows('all');
+
+function filterTable(f, btn) {
+  document.querySelectorAll('.ftab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tableBody').innerHTML = buildRows(f);
+}
+
+// Distribution chart
+new Chart(document.getElementById('distChart'), {
+  type: 'bar',
+  data: {
+    labels: ['設定1','設定2','設定3','設定4','設定5','設定6'],
+    datasets: [{
+      data: [3,5,6,4,4,2],
+      backgroundColor: ['#ff5252cc','#ff7070aa','#f5a623aa','#f5a623cc','#00c87acc','#00e5a0cc'],
+      borderRadius: 4,
+      borderSkipped: false,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ` ${ctx.raw}台` } } },
+    scales: {
+      x: { grid: { display: false }, ticks: { color: '#7a7f8e', font: { family: "'JetBrains Mono',monospace", size: 11 } } },
+      y: { beginAtZero: true, ticks: { stepSize: 1, color: '#7a7f8e', font: { size: 11 } }, grid: { color: 'rgba(255,255,255,0.04)' } }
+    }
+  }
+});
+
+// Heatmap
+const heatData = [18,15,20,22,38,72,65];
+const heatEl = document.getElementById('heatmap');
+heatData.forEach((v,i) => {
+  const cell = document.createElement('div');
+  cell.className = 'heat-cell';
+  const alpha = 0.08 + (v/100)*0.7;
+  cell.style.background = `rgba(0,229,160,${alpha.toFixed(2)})`;
+  cell.style.color = v >= 50 ? '#00e5a0' : v >= 30 ? '#00a06e' : '#4a5a52';
+  cell.textContent = v + '%';
+  cell.title = ['月','火','水','木','金','土','日'][i] + '曜: ' + v + '%';
+  heatEl.appendChild(cell);
+});
+
+const mhData = [
+  {m:'バジリスク絆2', hot:'土・日', c:'#00e5a0'},
+  {m:'北斗の拳', hot:'土・日', c:'#00e5a0'},
+  {m:'ジャグラー', hot:'毎日', c:'#4d9fff'},
+  {m:'Re:ゼロ', hot:'金・土', c:'#f5a623'},
+];
+document.getElementById('machineList').innerHTML = mhData.map(d =>
+  `<div class="machine-row">
+    <span style="color:var(--text2);font-size:12px;">${d.m}</span>
+    <span style="font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:${d.c};">${d.hot}</span>
+  </div>`
+).join('');
+
+// Trend chart
+const labels = Array.from({length:30}, (_,i) => {
+  const d = new Date(2026,1,1); d.setDate(d.getDate() + i - 29);
+  return `${d.getMonth()+1}/${d.getDate()}`;
+});
+
+const trendConfig = [
+  {label:'3番（バジリスク）', color:'#00e5a0', base:5.5},
+  {label:'6番（ハナハナ）',   color:'#4d9fff', base:5.8},
+  {label:'17番（Re:ゼロ）',   color:'#f5a623', base:5.2},
+];
+
+const datasets = trendConfig.map(cfg => {
+  let v = cfg.base;
+  const data = labels.map(() => {
+    v = Math.max(1, Math.min(6, v + (Math.random()-0.47)*0.55));
+    return Math.round(v * 10) / 10;
+  });
+  return {
+    label: cfg.label, data,
+    borderColor: cfg.color,
+    backgroundColor: 'transparent',
+    tension: 0.35, pointRadius: 0, borderWidth: 2,
+    pointHoverRadius: 4,
+  };
+});
+
+new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: { labels, datasets },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,0.03)' }, ticks: { color: '#4a4f5e', font: { family: "'JetBrains Mono',monospace", size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 } },
+      y: { min: 1, max: 6, ticks: { stepSize: 1, color: '#7a7f8e', font: { family: "'JetBrains Mono',monospace", size: 10 }, callback: v => `設定${v}` }, grid: { color: 'rgba(255,255,255,0.04)' } }
+    }
+  }
+});
+
+document.getElementById('trendLegend').innerHTML = trendConfig.map(cfg =>
+  `<div class="tl-item"><div class="tl-dot" style="background:${cfg.color};"></div>${cfg.label}</div>`
+).join('');
+</script>
+</body>
+</html>
